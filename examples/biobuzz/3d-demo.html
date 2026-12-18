@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Limelight 3A mount angle: BIOBUZZ 3D field</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f4f4f4; --panel:#ffffff; --text:#191919; --text2:#666666; --line:#dddddd; --accent:#257de0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text); background:var(--bg); overflow:hidden; }
+  #view { position:absolute; inset:0 340px 0 0; }
+  #panel { position:absolute; top:0; right:0; width:340px; height:100%; overflow-y:auto; background:var(--panel); border-left:1px solid var(--line); padding:12px 14px 20px; }
+  h1 { font-size:15px; margin:0 0 4px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--text2); margin:14px 0 6px; }
+  .row { display:flex; align-items:center; gap:8px; margin:5px 0; }
+  .row label { flex:0 0 118px; color:var(--text2); }
+  .row input[type=range] { flex:1; }
+  .row output { flex:0 0 58px; text-align:right; font-variant-numeric: tabular-nums; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 2px; }
+  button { font:inherit; padding:3px 8px; border:1px solid var(--line); border-radius:4px; background:#fafafa; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .seg { display:flex; gap:0; margin:4px 0; }
+  .seg button { border-radius:0; flex:1; }
+  .seg button:first-child { border-radius:4px 0 0 4px; } .seg button:last-child { border-radius:0 4px 4px 0; }
+  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .read { font-variant-numeric: tabular-nums; background:#f7f7f7; border:1px solid var(--line); border-radius:4px; padding:6px 8px; }
+  .read b { font-size:15px; }
+  .note { color:var(--text2); font-size:11.5px; margin-top:6px; }
+  #ll { display:block; width:312px; height:234px; background:#111; border-radius:4px; }
+  #chart { display:block; width:312px; height:170px; }
+  #legend { position:absolute; left:10px; bottom:10px; background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:11.5px; }
+  .sw { display:inline-block; width:14px; height:10px; vertical-align:middle; margin:0 3px 0 8px; border:1px solid #bbb; }
+  #help { position:absolute; left:10px; top:10px; background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:11.5px; color:var(--text2); max-width:420px; }
+  #err { position:absolute; left:20px; top:60px; color:#b00; display:none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="help">Drag: orbit. Right-drag: pan. Wheel: zoom. <b>Click the floor</b>: put the robot there. W/A/S/D: move the robot. Q/E: turn (when "aim" is off).</div>
+<div id="err">Could not load three.js from unpkg.com. This page needs internet access once.</div>
+<div id="legend">Floor map: target-CELL tags fully seen, robot aimed at the open CELL
+  <br><span class="sw" style="background:#eeeeee"></span>0<span class="sw" style="background:#9dc8f7"></span>1<span class="sw" style="background:#519ced"></span>2<span class="sw" style="background:#2370cd"></span>3<span class="sw" style="background:#0f4a96"></span>4
+  &nbsp; no colour = not shootable</div>
+
+<div id="panel">
+  <h1>Limelight 3A mount angle</h1>
+  <div class="note" style="margin-top:0">BIOBUZZ HIVEs to the manual V8 dimensions. Walls, tiles and FLOWERs are dummies. Units: inches, field frame (x from the red alliance wall, y from the audience wall).</div>
+
+  <h2>Camera</h2>
+  <div class="row"><label>Elevation (axis above horizontal)</label><input id="pitch" type="range" min="0" max="90" step="0.1" value="46.4"><output id="pitchO"></output></div>
+  <div class="note" id="pitchV" style="margin:-2px 0 4px"></div>
+  <div class="btns"><button data-p="37.1">37.1° elev.</button><button data-p="52.9">37.1° to vertical (52.9° elev.)</button><button data-p="46.4">built 46.4°</button><button data-p="50.5">best 50.5°</button></div>
+  <div class="row"><label>Lens height</label><input id="hgt" type="range" min="8" max="16" step="0.01" value="10.62"><output id="hgtO"></output></div>
+  <div class="row"><label>Lens forward of reference point</label><input id="fwd" type="range" min="-9" max="16" step="0.1" value="7.2"><output id="fwdO"></output></div>
+
+  <h2>Robot</h2>
+  <div class="seg" id="aimSeg"><button data-v="1" class="on">Aim at open CELL</button><button data-v="0">Free heading</button></div>
+  <div class="row"><label>Heading</label><input id="hdg" type="range" min="-180" max="180" step="1" value="90"><output id="hdgO"></output></div>
+
+  <h2>HIVEs</h2>
+  <div class="note" style="margin:0">Red HIVE: which CELL is open (up)</div>
+  <div class="seg" id="redSeg"><button data-v="R" class="on">Right (audience side)</button><button data-v="L">Left (far side)</button></div>
+  <div class="note" style="margin:0">Blue HIVE</div>
+  <div class="seg" id="blueSeg"><button data-v="R">Audience side</button><button data-v="L" class="on">Far side</button></div>
+  <div class="row"><label>Shootable wedge (± deg off opening axis)</label><input id="wedge" type="range" min="20" max="80" step="1" value="60"><output id="wedgeO"></output></div>
+
+  <h2>Now</h2>
+  <div class="read" id="now"></div>
+
+  <h2>Limelight image (640 × 480)</h2>
+  <canvas id="ll" width="640" height="480"></canvas>
+  <div class="note">Green = tag fully in frame and decodable (counted). Orange = in front of the camera but cut by the frame edge, too small, or too oblique.</div>
+
+  <h2>Coverage vs elevation (current settings)</h2>
+  <canvas id="chart" width="624" height="340"></canvas>
+  <div class="read" id="cov"></div>
+
+  <h2>View</h2>
+  <div class="btns"><button id="tFr">Frustum on/off</button><button id="tMap">Floor map on/off</button><button id="vSide">Side view</button><button id="vTop">Top view</button><button id="vRobot">Behind robot</button></div>
+
+  <div class="note" style="margin-top:12px">Model: pinhole 640 × 480, 54.5° × 42° FOV. A tag counts when all 4 corners are 8 px inside the image, its shortest edge is ≥ 12 px, and the ray to the camera is within 65° of the tag normal. No occlusion is modelled (other robots, HIVE frame). Tag patterns drawn here are decoration, not the real 36h11 codes.</div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// ===================== geometry (manual V8, sections 9.6 and 9.9) =====================
+const D2R = Math.PI / 180;
+const FIELD = 141.5, MID = FIELD / 2;
+const PIV_Z = 43.95, ARM_HALF = 42.91 / 2, CELL_DEPTH = 12.04;
+const TILT = 30 * D2R, RIM_LOW = 53.5;
+const HF = (RIM_LOW - PIV_Z - ARM_HALF * Math.sin(TILT)) / Math.cos(TILT);   // floor offset from the pivot line (-1.36)
+const V_TAG = ARM_HALF - (9.938 - 2.75);                                      // tag row, from pivot along the arm
+const TAG = 3.25, TAG_DU = [-6.5, -2.75, 2.75, 6.5];
+const RED_X = MID - 25.5 / 2, BLUE_X = MID + 25.5 / 2;                         // HIVE centres (58.0, 83.5)
+const IDS = { red: { R: [34, 35, 36, 37], L: [33, 32, 31, 30] }, blue: { R: [38, 39, 40, 41], L: [45, 44, 43, 42] } };
+const FRAME_W = 49.46, FRAME_D = 38.95;
+
+// level frame of a HIVE: u along x (from HIVE centre), v along the arm (+ = far side), w up (perpendicular to the arm)
+// phi = hive rotation about x; right (audience) CELL open => phi = -30 deg
+function hiveToWorld(cx, phi, u, v, w) {
+  const c = Math.cos(phi), s = Math.sin(phi);
+  return new THREE.Vector3(cx + u, MID + v * c - w * s, PIV_Z + v * s + w * c);
+}
+const phiOf = open => (open === "R" ? -TILT : TILT);
+
+// ===================== camera model (Limelight 3A) =====================
+const W = 640, H = 480, HFOV = 54.5, VFOV = 42;
+const FX = (W / 2) / Math.tan(HFOV / 2 * D2R), FY = (H / 2) / Math.tan(VFOV / 2 * D2R);
+const EDGE = 8, MIN_SIDE = 12, MAX_VIEW = 65 * D2R;
+
+function camBasis(yaw, pitch) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const f = [cy * cp, sy * cp, sp], r = [sy, -cy, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { f, r, u };
+}
+// tag = {c:[x,y,z], n:[..], k:[[x,y,z]x4]}
+function seeTag(cam, B, tag, wantPx) {
+  const d = [tag.c[0] - cam[0], tag.c[1] - cam[1], tag.c[2] - cam[2]];
+  const dist = Math.hypot(d[0], d[1], d[2]);
+  const cosv = -(d[0] * tag.n[0] + d[1] * tag.n[1] + d[2] * tag.n[2]) / dist;
+  let ok = cosv > Math.cos(MAX_VIEW), front = true;
+  const px = [];
+  for (const k of tag.k) {
+    const p = [k[0] - cam[0], k[1] - cam[1], k[2] - cam[2]];
+    const zf = p[0] * B.f[0] + p[1] * B.f[1] + p[2] * B.f[2];
+    if (zf <= 1) { ok = false; front = false; if (!wantPx) return { ok }; continue; }
+    const x = FX * (p[0] * B.r[0] + p[1] * B.r[1] + p[2] * B.r[2]) / zf;
+    const y = FY * (p[0] * B.u[0] + p[1] * B.u[1] + p[2] * B.u[2]) / zf;
+    if (Math.abs(x) > W / 2 - EDGE || Math.abs(y) > H / 2 - EDGE) ok = false;
+    px.push([x, y]);
+  }
+  if (ok) {
+    let side = 1e9;
+    for (let i = 0; i < 4; i++) { const a = px[i], b = px[(i + 1) % 4]; side = Math.min(side, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+    if (side < MIN_SIDE) ok = false;
+  }
+  return { ok, px, front, dist, view: Math.acos(Math.max(-1, Math.min(1, cosv))) / D2R };
+}
+
+// ===================== state =====================
+const S = { pitch: 46.4, h: 10.62, fwd: 7.2, aim: true, hdg: 90, red: "R", blue: "L", wedge: 60,
+            rx: 58, ry: 22, showFr: true, showMap: true };
+
+function tagsOf(cx, open, idsSet) {
+  // tags of BOTH CELLs of one HIVE; open CELL first
+  const phi = phiOf(open), out = [];
+  for (const side of ["R", "L"]) {
+    const vt = side === "R" ? -V_TAG : V_TAG;
+    const vdir = [0, Math.cos(phi), Math.sin(phi)];
+    const n = [0, Math.sin(phi), -Math.cos(phi)];        // rotated (0,0,-1)
+    const ids = idsSet[side];
+    TAG_DU.forEach((du, i) => {
+      const c = hiveToWorld(cx, phi, du, vt, HF);
+      const h = TAG / 2, k = [];
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+        k.push([c.x + a * h, c.y + b * h * vdir[1], c.z + b * h * vdir[2]]);
+      out.push({ id: ids[i], c: [c.x, c.y, c.z], n, k, open: side === open, hive: cx === RED_X ? "red" : "blue" });
+    });
+  }
+  return out;
+}
+function allTags() { return [...tagsOf(RED_X, S.red, IDS.red), ...tagsOf(BLUE_X, S.blue, IDS.blue)]; }
+function targetInfo() {
+  const s = S.red === "R" ? -1 : 1;
+  const front = hiveToWorld(RED_X, phiOf(S.red), 0, s * ARM_HALF, HF);  // bottom edge of the opening
+  return { s, frontY: front.y, aim: [RED_X, front.y - s * 6] };
+}
+function shootable(x, y, T) {
+  if (x < 9 || x > FIELD - 9 || y < 9 || y > FIELD - 9) return false;
+  const along = T.s < 0 ? (T.frontY - y) : (y - T.frontY);
+  if (along < 4) return false;
+  return Math.atan2(Math.abs(x - RED_X), along) <= S.wedge * D2R;
+}
+function camAt(x, y, yaw) { return [x + S.fwd * Math.cos(yaw), y + S.fwd * Math.sin(yaw), S.h]; }
+function robotYaw(x, y, T) { return S.aim ? Math.atan2(T.aim[1] - y, T.aim[0] - x) : S.hdg * D2R; }
+
+// ===================== three.js scene =====================
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xeef1f4);
+const cam3 = new THREE.PerspectiveCamera(45, 1, 1, 2000);
+cam3.up.set(0, 0, 1);
+const controls = new OrbitControls(cam3, renderer.domElement);
+controls.target.set(MID, 50, 20);
+cam3.position.set(-70, -120, 150);
+controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(30, -60, 150); scene.add(sun);
+
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .8, metalness: .05, ...o });
+function tube(a, b, r, mat) {
+  const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(r * 2, r * 2, len), mat);
+  m.position.copy(a).addScaledVector(dir, .5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+  return m;
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// tiles + walls
+{
+  const tiles = new THREE.Mesh(new THREE.PlaneGeometry(FIELD, FIELD), M(0x9a9a9a));
+  tiles.position.set(MID, MID, 0); scene.add(tiles);
+  const grid = new THREE.GridHelper(FIELD, 6, 0x777777, 0x777777);
+  grid.rotation.x = Math.PI / 2; grid.position.set(MID, MID, 0.03); scene.add(grid);
+  const wallM = M(0xd8dde3, { transparent: true, opacity: .55 });
+  for (const [x, y, w, d] of [[MID, -0.5, FIELD + 2, 1], [MID, FIELD + .5, FIELD + 2, 1], [-0.5, MID, 1, FIELD], [FIELD + .5, MID, 1, FIELD]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, d, 12.5), wallM); m.position.set(x, y, 6.25); scene.add(m);
+  }
+  // alliance area hints (outside the walls)
+  const red = new THREE.Mesh(new THREE.PlaneGeometry(10, 97), M(0xec4647)); red.position.set(-8, MID, 0); scene.add(red);
+  const blue = new THREE.Mesh(new THREE.PlaneGeometry(10, 97), M(0x257de0)); blue.position.set(FIELD + 8, MID, 0); scene.add(blue);
+  const aud = new THREE.Mesh(new THREE.PlaneGeometry(60, 3), M(0x555555)); aud.position.set(MID, -8, 0); scene.add(aud);
+}
+// text sprites
+function label(text, pos, size = 6, color = "#191919") {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 96;
+  const g = c.getContext("2d"); g.font = "bold 44px system-ui, sans-serif"; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, 256, 48);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(size * 5.33, size, 1); sp.position.copy(pos); scene.add(sp); return sp;
+}
+label("AUDIENCE", V3(MID, -14, 2), 5, "#555");
+label("RED ALLIANCE", V3(-16, MID, 2), 4.5, "#c0392b");
+label("BLUE ALLIANCE", V3(FIELD + 16, MID, 2), 4.5, "#1b64be");
+
+// dummy FLOWERs (approximate positions)
+function flower(x, y) {
+  const g = new THREE.Group(), post = M(0x55a84a), ring = M(0xe0a020);
+  for (const [dx, dy] of [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]) g.add(tube(V3(x + dx, y + dy, 3.6), V3(x + dx, y + dy, 21.5), .35, post));
+  const top = new THREE.Mesh(new THREE.TorusGeometry(2.6, .5, 8, 24), ring); top.position.set(x, y, 21.5); g.add(top);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, .45, 24), M(0x333333)); base.rotation.x = Math.PI / 2; base.position.set(x, y, .22); g.add(base);
+  scene.add(g);
+}
+flower(2.2, 47.0); flower(46.75, 139.3); flower(139.3, 94.75); flower(94.5, 2.2);
+
+// HIVE frame (fixed)
+{
+  const fm = M(0xb8bcc2, { metalness: .4, roughness: .5 });
+  const x0 = MID - FRAME_W / 2, x1 = MID + FRAME_W / 2, y0 = MID - FRAME_D / 2, y1 = MID + FRAME_D / 2;
+  for (const x of [x0, x1]) {
+    scene.add(tube(V3(x, y0, 0.6), V3(x, MID, PIV_Z), .6, fm));
+    scene.add(tube(V3(x, y1, 0.6), V3(x, MID, PIV_Z), .6, fm));
+    scene.add(tube(V3(x, y0, 0.6), V3(x, y1, 0.6), .6, fm));
+  }
+  scene.add(tube(V3(x0, y0, .6), V3(x1, y0, .6), .5, fm));
+  scene.add(tube(V3(x0, y1, .6), V3(x1, y1, .6), .5, fm));
+  scene.add(tube(V3(x0, MID, PIV_Z + 1.2), V3(x1, MID, PIV_Z + 1.2), .6, fm));
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(24, .3, 5), M(0xf2d24a)); sign.position.set(MID, MID, PIV_Z - 3); scene.add(sign);
+}
+
+// tag texture (decorative pattern)
+function tagTexture(id) {
+  const c = document.createElement("canvas"); c.width = c.height = 80; const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 80, 80); g.fillStyle = "#000"; g.fillRect(10, 10, 60, 60);
+  let s = id * 2654435761 >>> 0;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { s = (s * 1103515245 + 12345) >>> 0; if ((s >>> 16) & 1) { g.fillStyle = "#fff"; g.fillRect(17.5 + i * 7.5, 17.5 + j * 7.5, 7.5, 7.5); } }
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t;
+}
+const tagMats = {};
+
+// HIVEs (rebuilt when the state changes)
+let hiveGroup = new THREE.Group(); scene.add(hiveGroup);
+const tagMeshes = {};
+function buildHives() {
+  scene.remove(hiveGroup); hiveGroup = new THREE.Group(); scene.add(hiveGroup);
+  for (const [cx, open, col, ids, pivX] of [[RED_X, S.red, 0xd23b3b, IDS.red, MID - FRAME_W / 2], [BLUE_X, S.blue, 0x2a6fd6, IDS.blue, MID + FRAME_W / 2]]) {
+    const phi = phiOf(open), P = (u, v, w) => hiveToWorld(cx, phi, u, v, w);
+    const frameM = M(col, { roughness: .6 }), armM = M(0x8d9096, { metalness: .4 });
+    // axle from frame apex to arm, V bracket, arm
+    hiveGroup.add(tube(V3(pivX, MID, PIV_Z), V3(cx, MID, PIV_Z), .5, armM));
+    hiveGroup.add(tube(P(0, -4, HF - .6), P(0, 0, 0), .45, armM)); hiveGroup.add(tube(P(0, 4, HF - .6), P(0, 0, 0), .45, armM));
+    hiveGroup.add(tube(P(0, -ARM_HALF, HF - .6), P(0, ARM_HALF, HF - .6), .5, armM));
+    const pent = [[-10, 0], [10, 0], [10, 7.61], [0, 14], [-10, 7.61]];
+    for (const side of ["R", "L"]) {
+      const sg = side === "R" ? -1 : 1, vOut = sg * ARM_HALF, vIn = sg * (ARM_HALF - CELL_DEPTH);
+      // frames at both ends + long edges
+      for (const v of [vOut, vIn]) for (let i = 0; i < 5; i++) {
+        const a = pent[i], b = pent[(i + 1) % 5];
+        hiveGroup.add(tube(P(a[0], v, HF + a[1]), P(b[0], v, HF + b[1]), .45, frameM));
+      }
+      for (const p of pent) hiveGroup.add(tube(P(p[0], vOut, HF + p[1]), P(p[0], vIn, HF + p[1]), .3, frameM));
+      // floor plate
+      const fl = new THREE.BufferGeometry().setFromPoints([P(-10, vOut, HF), P(10, vOut, HF), P(10, vIn, HF), P(-10, vIn, HF)]);
+      fl.setIndex([0, 1, 2, 0, 2, 3]); fl.computeVertexNormals();
+      hiveGroup.add(new THREE.Mesh(fl, M(col, { side: THREE.DoubleSide, transparent: true, opacity: .85 })));
+      // side walls (clear polycarbonate) + back plate (inner end); the outer end is the opening
+      const wallM = new THREE.MeshStandardMaterial({ color: 0xdfe8f0, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false });
+      for (let i = 1; i < 5; i++) {
+        const a = pent[i], b = pent[(i + 1) % 5];
+        if (i === 0) continue;
+        const g = new THREE.BufferGeometry().setFromPoints([P(a[0], vOut, HF + a[1]), P(b[0], vOut, HF + b[1]), P(b[0], vIn, HF + b[1]), P(a[0], vIn, HF + a[1])]);
+        g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); hiveGroup.add(new THREE.Mesh(g, wallM));
+      }
+      const bk = new THREE.BufferGeometry().setFromPoints([P(-10, vIn, HF), P(10, vIn, HF), P(10, vIn, HF + 7.61), P(0, vIn, HF + 14), P(-10, vIn, HF + 7.61)]);
+      bk.setIndex([0, 1, 2, 0, 2, 4, 2, 3, 4]); bk.computeVertexNormals(); hiveGroup.add(new THREE.Mesh(bk, wallM));
+      // sticker + tags on the floor underside
+      const vt = sg * V_TAG;
+      const vdir = new THREE.Vector3(0, Math.cos(phi), Math.sin(phi));
+      const nrm = new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi));
+      const basis = new THREE.Matrix4().makeBasis(V3(1, 0, 0), vdir.clone().negate(), nrm);
+      const sticker = new THREE.Mesh(new THREE.PlaneGeometry(17.6, 5.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      sticker.quaternion.setFromRotationMatrix(basis);
+      sticker.position.copy(P(0, vt - sg * 0.35, HF - .04)); hiveGroup.add(sticker);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(17.6, .7), new THREE.MeshBasicMaterial({ color: col }));
+      strip.quaternion.copy(sticker.quaternion); strip.position.copy(P(0, vt - sg * 2.6, HF - .06)); hiveGroup.add(strip);
+      ids[side].forEach((id, i) => {
+        if (!tagMats[id]) tagMats[id] = new THREE.MeshBasicMaterial({ map: tagTexture(id) });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(TAG, TAG), tagMats[id].clone());
+        m.quaternion.copy(sticker.quaternion); m.position.copy(P(TAG_DU[i], vt, HF - .08));
+        hiveGroup.add(m); tagMeshes[id] = m;
+      });
+      if (side === open) {
+        hiveGroup.add(tube(P(-10, vOut, HF), P(10, vOut, HF), .55, M(0xffd23a, { emissive: 0x806000 })));
+      }
+    }
+  }
+}
+
+// robot
+const robot = new THREE.Group(); scene.add(robot);
+{
+  // Our robot outline, measured from the reference point (the Pinpoint tracking point): front 15.99, back 6.84, left 7.84, right 8.70 in.
+  const OUT = { front: 15.99, back: 6.84, left: 7.84, right: 8.70 };
+  const len = OUT.front + OUT.back, wid = OUT.left + OUT.right;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(len, wid, 9), M(0x6b7078));
+  body.position.set((OUT.front - OUT.back) / 2, (OUT.left - OUT.right) / 2, 5); robot.add(body);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(2, wid - 4, 1.2), M(0xf2a600));
+  nose.position.set(OUT.front - 1, (OUT.left - OUT.right) / 2, 9.8); robot.add(nose);
+  const pt = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.4, 16), M(0xec4647));   // reference point
+  pt.rotation.x = Math.PI / 2; pt.position.z = 9.8; robot.add(pt);
+}
+const llBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.8, 2.0), M(0x222222)); scene.add(llBody);
+const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), M(0x999999)); scene.add(mast);
+const frGeom = new THREE.BufferGeometry(); const frustum = new THREE.LineSegments(frGeom, new THREE.LineBasicMaterial({ color: 0x00a888 })); scene.add(frustum);
+const frFill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x00b894, transparent: true, opacity: .07, side: THREE.DoubleSide, depthWrite: false })); scene.add(frFill);
+const rayLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x0aac23 })); scene.add(rayLines);
+
+// floor map
+const mapCanvas = document.createElement("canvas"); const MAP_STEP = 1.5, MAP_N = Math.ceil(FIELD / MAP_STEP);
+mapCanvas.width = mapCanvas.height = MAP_N;
+const mapTex = new THREE.CanvasTexture(mapCanvas); mapTex.magFilter = THREE.NearestFilter;
+const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP_N * MAP_STEP, MAP_N * MAP_STEP), new THREE.MeshBasicMaterial({ map: mapTex, transparent: true, opacity: .85, depthWrite: false }));
+mapMesh.position.set(MAP_N * MAP_STEP / 2, MAP_N * MAP_STEP / 2, .08); scene.add(mapMesh);
+const RAMP = ["#eeeeee", "#9dc8f7", "#519ced", "#2370cd", "#0f4a96"];
+
+// ===================== computations =====================
+function targetTags(tags) { return tags.filter(t => t.hive === "red" && t.open); }
+
+function computeMap() {
+  const g = mapCanvas.getContext("2d"); g.clearRect(0, 0, MAP_N, MAP_N);
+  const T = targetInfo(), tt = targetTags(allTags()), pitch = S.pitch * D2R;
+  for (let i = 0; i < MAP_N; i++) for (let j = 0; j < MAP_N; j++) {
+    const x = (i + .5) * MAP_STEP, y = (j + .5) * MAP_STEP;
+    if (!shootable(x, y, T)) continue;
+    const yaw = Math.atan2(T.aim[1] - y, T.aim[0] - x), B = camBasis(yaw, pitch), c = camAt(x, y, yaw);
+    let n = 0; for (const t of tt) if (seeTag(c, B, t).ok) n++;
+    g.fillStyle = RAMP[n]; g.fillRect(i, MAP_N - 1 - j, 1, 1);
+  }
+  mapTex.needsUpdate = true;
+}
+
+const chartCache = { key: "", data: null };
+function computeCoverage() {
+  const key = [S.h, S.fwd, S.red, S.wedge].join("|");
+  if (chartCache.key === key) return chartCache.data;
+  const T = targetInfo(), tt = targetTags(allTags()), pts = [];
+  for (let x = 9; x <= FIELD - 9; x += 2) for (let y = 9; y <= FIELD - 9; y += 2) if (shootable(x, y, T)) {
+    const yaw = Math.atan2(T.aim[1] - y, T.aim[0] - x); pts.push([camAt(x, y, yaw), yaw]);
+  }
+  const data = [];
+  for (let e = 0; e <= 90; e += 1) {
+    let a1 = 0, a2 = 0;
+    for (const [c, yaw] of pts) { const B = camBasis(yaw, e * D2R); let n = 0; for (const t of tt) if (seeTag(c, B, t).ok) n++; if (n >= 1) a1++; if (n >= 2) a2++; }
+    data.push([e, a1 / pts.length, a2 / pts.length]);
+  }
+  chartCache.key = key; chartCache.data = data; return data;
+}
+function coverageAt(e) {
+  const T = targetInfo(), tt = targetTags(allTags()); let n1 = 0, n2 = 0, n4 = 0, N = 0;
+  for (let x = 9; x <= FIELD - 9; x += 2) for (let y = 9; y <= FIELD - 9; y += 2) if (shootable(x, y, T)) {
+    const yaw = Math.atan2(T.aim[1] - y, T.aim[0] - x), B = camBasis(yaw, e * D2R), c = camAt(x, y, yaw);
+    let n = 0; for (const t of tt) if (seeTag(c, B, t).ok) n++; N++; if (n >= 1) n1++; if (n >= 2) n2++; if (n === 4) n4++;
+  }
+  return [n1 / N, n2 / N, n4 / N];
+}
+
+function drawChart() {
+  const cv = document.getElementById("chart"), g = cv.getContext("2d"), Wc = cv.width, Hc = cv.height;
+  const L = 70, R = 16, Tp = 18, Bt = 52, data = computeCoverage();
+  g.clearRect(0, 0, Wc, Hc); g.font = "20px system-ui"; g.fillStyle = "#666";
+  const X = e => L + (Wc - L - R) * e / 90, Y = v => Tp + (Hc - Tp - Bt) * (1 - v);
+  g.strokeStyle = "#e6e6e6"; g.lineWidth = 1.5;
+  for (let v = 0; v <= 1.001; v += .25) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(Wc - R, Y(v)); g.stroke(); g.textAlign = "right"; g.fillText(Math.round(v * 100) + "%", L - 8, Y(v) + 7); }
+  g.textAlign = "center"; for (let e = 0; e <= 90; e += 15) g.fillText(e + "°", X(e), Hc - Bt + 26);
+  g.fillText("elevation", (L + Wc) / 2, Hc - 6);
+  for (const [e, lab] of [[37.1, "37.1"], [52.9, "52.9"]]) { g.strokeStyle = "#999"; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(X(e), Tp); g.lineTo(X(e), Hc - Bt); g.stroke(); g.setLineDash([]); }
+  for (const [idx, col] of [[1, "#9dc8f7"], [2, "#257de0"]]) {
+    g.strokeStyle = col; g.lineWidth = 4; g.beginPath();
+    data.forEach(([e, ...v], i) => { const y = Y(v[idx - 1]); i ? g.lineTo(X(e), y) : g.moveTo(X(e), y); }); g.stroke();
+  }
+  g.strokeStyle = "#f47230"; g.lineWidth = 3; g.beginPath(); g.moveTo(X(S.pitch), Tp); g.lineTo(X(S.pitch), Hc - Bt); g.stroke();
+  let best = data.reduce((a, b) => (b[2] > a[2] ? b : a));
+  g.fillStyle = "#191919"; g.textAlign = "left"; g.font = "19px system-ui";
+  g.fillText("dark: ≥ 2 tags   light: ≥ 1 tag   orange: now", L + 6, Tp + 4 + 14);
+  return best;
+}
+
+function drawLL(tags, cam, B) {
+  const cv = document.getElementById("ll"), g = cv.getContext("2d");
+  g.fillStyle = "#15181c"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#333"; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+  g.strokeStyle = "#555"; g.strokeRect(EDGE, EDGE, W - 2 * EDGE, H - 2 * EDGE);
+  for (const t of tags) {
+    const r = seeTag(cam, B, t, true);
+    if (!r.front || r.px.length < 4) continue;
+    if (r.px.every(([x, y]) => Math.abs(x) > W || Math.abs(y) > H)) continue;
+    g.beginPath(); r.px.forEach(([x, y], i) => { const X = W / 2 + x, Y = H / 2 - y; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath();
+    if (r.ok) { g.fillStyle = t.open ? "#0aac23" : "#6a4ce2"; g.fill(); } else { g.strokeStyle = "#f47230"; g.lineWidth = 3; g.stroke(); }
+    const cx = W / 2 + r.px.reduce((a, p) => a + p[0], 0) / 4, cy = H / 2 - r.px.reduce((a, p) => a + p[1], 0) / 4;
+    g.fillStyle = "#fff"; g.font = "bold 22px system-ui"; g.textAlign = "center"; g.fillText(t.id, cx, cy + 8);
+  }
+  g.fillStyle = "#aaa"; g.font = "18px system-ui"; g.textAlign = "left"; g.fillText(`pitch ${S.pitch.toFixed(1)}°  h ${S.h.toFixed(2)} in`, 12, H - 14);
+}
+
+// ===================== update =====================
+function updateRobot() {
+  const T = targetInfo(), yaw = robotYaw(S.rx, S.ry, T), pitch = S.pitch * D2R;
+  robot.position.set(S.rx, S.ry, 0); robot.rotation.set(0, 0, yaw);
+  const c = camAt(S.rx, S.ry, yaw), B = camBasis(yaw, pitch);
+  llBody.position.set(c[0], c[1], c[2]);
+  llBody.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(...B.f), V3(-B.r[0], -B.r[1], -B.r[2]), V3(...B.u)));
+  mast.scale.set(1, 1, Math.max(.1, c[2] - 9.5)); mast.position.set(c[0] - B.f[0] * 1.2, c[1] - B.f[1] * 1.2, 9.5 + (c[2] - 9.5) / 2);
+  // frustum (length 120 in)
+  const Lf = 120, th = Math.tan(HFOV / 2 * D2R), tv = Math.tan(VFOV / 2 * D2R), pts = [], cs = [];
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cs.push(V3(c[0] + Lf * (B.f[0] + a * th * B.r[0] + b * tv * B.u[0]), c[1] + Lf * (B.f[1] + a * th * B.r[1] + b * tv * B.u[1]), c[2] + Lf * (B.f[2] + a * th * B.r[2] + b * tv * B.u[2])));
+  const o = V3(...c);
+  for (let i = 0; i < 4; i++) { pts.push(o, cs[i], cs[i], cs[(i + 1) % 4]); }
+  frGeom.setFromPoints(pts); frustum.visible = S.showFr;
+  const fg = new THREE.BufferGeometry().setFromPoints([o, cs[0], cs[1], o, cs[1], cs[2], o, cs[2], cs[3], o, cs[3], cs[0]]);
+  frFill.geometry.dispose(); frFill.geometry = fg; frFill.visible = S.showFr;
+  // tags
+  const tags = allTags(); let nT = 0, nO = 0; const rays = []; let near = null;
+  for (const t of tags) {
+    const r = seeTag(c, B, t), m = tagMeshes[t.id];
+    if (r.ok) { t.open && t.hive === "red" ? nT++ : nO++; rays.push(o, V3(...t.c)); }
+    if (m) m.material.color.set(r.ok ? (t.open && t.hive === "red" ? 0x66ff77 : 0xb3a6ff) : 0xffffff);
+    if (t.open && t.hive === "red") { const rr = seeTag(c, B, t, true); if (!near || rr.dist < near.dist) near = rr; }
+  }
+  rayLines.geometry.dispose(); rayLines.geometry = new THREE.BufferGeometry().setFromPoints(rays);
+  const tc = targetTags(tags); const mid = tc.reduce((a, t) => [a[0] + t.c[0] / 4, a[1] + t.c[1] / 4, a[2] + t.c[2] / 4], [0, 0, 0]);
+  const dh = Math.hypot(mid[0] - c[0], mid[1] - c[1]), el = Math.atan2(mid[2] - c[2], dh) / D2R;
+  const shoot = shootable(S.rx, S.ry, T);
+  document.getElementById("now").innerHTML =
+    `Target (red open CELL) tags seen: <b>${nT} / 4</b> &nbsp; other tags: ${nO}<br>` +
+    `Robot (${S.rx.toFixed(1)}, ${S.ry.toFixed(1)}), heading ${(yaw / D2R).toFixed(0)}° &nbsp; ${shoot ? "in shootable area" : "<span style='color:#b05000'>not shootable here</span>"}<br>` +
+    `Cluster centre: ${dh.toFixed(1)} in away (plan), ${el.toFixed(1)}° above the lens (axis ${S.pitch.toFixed(1)}°, FOV ±21°)<br>` +
+    `View angle to tag normal: ${near ? near.view.toFixed(0) : "–"}° (limit 65°)`;
+  drawLL(tags, c, B);
+}
+let mapTimer = 0;
+function updateAll(heavy = true) {
+  document.getElementById("pitchO").textContent = S.pitch.toFixed(1) + "°";
+  document.getElementById("pitchV").textContent = `= ${(90 - S.pitch).toFixed(1)}° from vertical. A mount face at A° to vertical, with the lens square to it, gives elevation A°.`;
+  document.getElementById("hgtO").textContent = S.h.toFixed(2) + " in";
+  document.getElementById("fwdO").textContent = S.fwd.toFixed(1) + " in";
+  document.getElementById("hdgO").textContent = S.hdg + "°";
+  document.getElementById("wedgeO").textContent = "±" + S.wedge + "°";
+  document.getElementById("hdg").disabled = S.aim;
+  updateRobot();
+  if (heavy) {
+    clearTimeout(mapTimer);
+    mapTimer = setTimeout(() => {
+      mapMesh.visible = S.showMap; if (S.showMap) computeMap();
+      const best = drawChart();
+      const [a1, a2, a4] = coverageAt(S.pitch), [b1, b2] = coverageAt(37.1), [c1, c2] = coverageAt(52.9);
+      document.getElementById("cov").innerHTML =
+        `Now ${S.pitch.toFixed(1)}°: ≥1 tag <b>${(a1 * 100).toFixed(0)}%</b>, ≥2 tags <b>${(a2 * 100).toFixed(0)}%</b>, all 4 ${(a4 * 100).toFixed(0)}%<br>` +
+        `37.1°: ≥2 ${(b2 * 100).toFixed(0)}% &nbsp; 52.9°: ≥2 ${(c2 * 100).toFixed(0)}%<br>` +
+        `Best (≥2 tags) at these settings: <b>${best[0]}°</b> (${(best[2] * 100).toFixed(0)}%)`;
+    }, 60);
+  }
+}
+
+// ===================== UI =====================
+const bind = (id, key, heavy = true) => document.getElementById(id).addEventListener("input", e => { S[key] = parseFloat(e.target.value); updateAll(heavy); });
+bind("pitch", "pitch"); bind("hgt", "h"); bind("fwd", "fwd"); bind("hdg", "hdg", false); bind("wedge", "wedge");
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { S.pitch = parseFloat(b.dataset.p); document.getElementById("pitch").value = S.pitch; updateAll(); });
+function seg(id, fn) { const el = document.getElementById(id); el.querySelectorAll("button").forEach(b => b.onclick = () => { el.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); fn(b.dataset.v); }); }
+seg("aimSeg", v => { S.aim = v === "1"; updateAll(false); });
+seg("redSeg", v => { S.red = v; buildHives(); if (S.ry < MID !== (v === "R")) S.ry = FIELD - S.ry; updateAll(); });
+seg("blueSeg", v => { S.blue = v; buildHives(); updateAll(false); });
+document.getElementById("tFr").onclick = () => { S.showFr = !S.showFr; updateAll(false); };
+document.getElementById("tMap").onclick = () => { S.showMap = !S.showMap; updateAll(); };
+document.getElementById("vSide").onclick = () => { controls.target.set(58, 50, 28); cam3.position.set(-110, 40, 32); controls.update(); };
+document.getElementById("vTop").onclick = () => { controls.target.set(MID, MID, 0); cam3.position.set(MID, MID - 1, 260); controls.update(); };
+document.getElementById("vRobot").onclick = () => {
+  const T = targetInfo(), yaw = robotYaw(S.rx, S.ry, T);
+  cam3.position.set(S.rx - 40 * Math.cos(yaw), S.ry - 40 * Math.sin(yaw), 30); controls.target.set(...T.aim, 45); controls.update();
+};
+// click on the floor to place the robot
+const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0); let down = null;
+renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || e.button !== 0) return;
+  const rc = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - rc.left) / rc.width * 2 - 1, -(e.clientY - rc.top) / rc.height * 2 + 1), cam3);
+  const p = new THREE.Vector3(); if (ray.ray.intersectPlane(floor, p)) { S.rx = Math.min(FIELD - 9, Math.max(9, p.x)); S.ry = Math.min(FIELD - 9, Math.max(9, p.y)); updateAll(false); }
+});
+addEventListener("keydown", e => {
+  const k = e.key.toLowerCase(), st = 2;
+  if (k === "w") S.ry += st; else if (k === "s") S.ry -= st; else if (k === "a") S.rx -= st; else if (k === "d") S.rx += st;
+  else if (k === "q" && !S.aim) S.hdg = ((S.hdg + 5 + 180) % 360) - 180; else if (k === "e" && !S.aim) S.hdg = ((S.hdg - 5 + 540) % 360) - 180;
+  else return;
+  S.rx = Math.min(FIELD - 9, Math.max(9, S.rx)); S.ry = Math.min(FIELD - 9, Math.max(9, S.ry));
+  document.getElementById("hdg").value = S.hdg; updateAll(false);
+});
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); cam3.aspect = w / h; cam3.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+buildHives(); updateAll();
+renderer.setAnimationLoop(() => renderer.render(scene, cam3));
+window.__S = S; window.__seeTag = seeTag; window.__allTags = allTags; window.__coverageAt = coverageAt;
+</script>
+<script>setTimeout(() => { if (!window.__S) document.getElementById("err").style.display = "block"; }, 6000);</script>
+</body>
+</html>

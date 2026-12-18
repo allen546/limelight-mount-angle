@@ -1,0 +1,64 @@
+# Our robot in FTC BIOBUZZ (2026-27). Frame: field centre, x from the red alliance wall side, y toward the far wall, inches.
+# Reference point: the Pinpoint odometry tracking point (our logs record it).
+
+title = "FTC BIOBUZZ: Limelight 3A on our robot"
+field = "biobuzz"          # built-in map: the 4 tags of the open CELL (IDs 34-37)
+field_size = 141.5         # wall to wall
+camera = "limelight3a"
+min_tags = 2
+
+[mount]
+forward = 7.20             # lens from the reference point (camera calibration 2026-12-14)
+height = 10.62
+pitch = 46.4               # the bracket we built
+compare = [37.1, 52.9]     # the two readings of the first bracket ("37.1° to vertical")
+
+# Where the robot stands. Area sets aim the robot front at the tags. The first set picks the best pitch.
+[[poses]]
+name = "shoot60"
+label = "Shootable, within 60° of straight on"
+type = "wedge"
+apex = [-12.75, -19.26]    # bottom edge of the CELL opening
+axis_deg = -90             # the opening faces the audience wall
+half_angle_deg = 60
+min_along = 4
+
+[[poses]]
+name = "shoot45"
+label = "Shootable, within 45° of straight on"
+type = "wedge"
+apex = [-12.75, -19.26]
+axis_deg = -90
+half_angle_deg = 45
+min_along = 4
+
+[[poses]]
+name = "shots"
+label = "Logged shots"
+type = "file"
+path = "poses-shots.csv"
+
+[[poses]]
+name = "driving"
+label = "Logged TeleOp driving"
+type = "file"
+path = "poses-driving.csv"
+
+# --- Drawing only.
+[[shapes]]
+name = "open CELL"
+points = [[-22.75, -19.26], [-2.75, -19.26], [-2.75, -13.05], [-22.75, -13.05]]
+
+[side_view]
+robot = [-12.75, -48.75]
+robot_front = 15.99        # our outline from the reference point
+robot_back = 6.84
+
+[[side_view.shapes]]
+name = "open CELL"
+points = [[-12.75, -19.26, 53.5], [-12.75, -8.83, 47.48], [-12.75, -1.83, 59.6], [-12.75, -12.26, 65.62]]
+fill = "#f6d4d4"
+
+[[side_view.shapes]]
+name = "closed CELL"
+points = [[-12.75, 19.26, 32.04], [-12.75, 8.83, 38.07], [-12.75, 1.83, 50.19], [-12.75, 12.26, 44.17]]

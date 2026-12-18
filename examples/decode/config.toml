@@ -1,0 +1,38 @@
+# FTC DECODE (2025-26), a made-up robot that aims at the red GOAL. Change the mount to yours.
+# Frame: the FTC field coordinates (field centre, +x to the audience, +y toward the blue alliance), inches.
+# Reference point: the centre of an 18 x 18 in robot.
+
+title = "FTC DECODE: Limelight 3A, GOAL tags"
+field = "decode"           # Limelight's DECODE field map (tags 20 and 24)
+use_tags = [24]            # the red GOAL
+camera = "limelight3a"
+
+[mount]
+forward = 4.0
+height = 12.0
+compare = [0, 10, 25]
+
+# The launch zones as we read them from the field drawing: check them against the game manual.
+[[poses]]
+name = "far"
+label = "Far launch zone"
+type = "polygon"
+points = [[-72, 72], [-72, -72], [0, 0]]
+
+[[poses]]
+name = "audience"
+label = "Audience launch zone"
+type = "polygon"
+points = [[72, 24], [72, -24], [48, 0]]
+
+[[poses]]
+name = "field"
+label = "Whole field"
+type = "rect"
+step = 2.0
+
+[[shapes]]
+points = [[-72, 72], [-72, -72], [0, 0]]
+
+[[shapes]]
+points = [[72, 24], [72, -24], [48, 0]]
